@@ -4,6 +4,9 @@ import { escapeHtml, safeHttpUrl, highlightSafe } from '../utils/escape.js';
 import { navigate } from '../router.js';
 import { signal, computed, effect } from '../signals.js';
 import { renderServingsStepper } from '../components/servings-stepper.js';
+import { loadStoredCollectionKey, getCookbookMeta } from '../storage.js';
+import { getTagDefs, tagColor } from '../utils/tags.js';
+import { contrastColor } from '../components/recipe-card.js';
 
 function getTagClass(tag) {
   const normalized = String(tag).toLowerCase().trim();
@@ -102,6 +105,10 @@ export async function renderDetailView(params, container) {
     sourceMarkup = `<span>•</span><span style="font-size:0.9rem; color:var(--color-primary);">${escapeHtml(sourceName)}</span>`;
   }
 
+  const collectionKey = loadStoredCollectionKey();
+  const meta = collectionKey ? getCookbookMeta(collectionKey) : null;
+  const tagDefs = getTagDefs(meta);
+
   container.innerHTML = `
     <header class="app-header">
       <button class="btn btn--ghost back-btn" aria-label="Back to browse">← Back</button>
@@ -117,7 +124,10 @@ export async function renderDetailView(params, container) {
           ${sourceMarkup}
         </div>
         <div class="recipe-detail__tags">
-          ${recipe.tags.map((tag) => `<span class="tag ${getTagClass(tag)}" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</span>`).join('')}
+          ${recipe.tags.map((tag) => {
+            const color = tagColor(tagDefs, tag);
+            return `<span class="tag ${getTagClass(tag)}" data-tag="${escapeHtml(tag)}" style="${color ? `background-color: ${color}; color: ${contrastColor(color)};` : ''}">${escapeHtml(tag)}</span>`;
+          }).join('')}
         </div>
       </div>
 

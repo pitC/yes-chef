@@ -4,7 +4,7 @@ import { escapeHtml } from '../utils/escape.js';
 // Order: cocktails > fish > meat > veg > mains > breakfast/supper > starter/salad/side.
 const TAG_PRIORITY = ['cocktails', 'fish', 'meat', 'veg', 'mains', 'breakfast/supper', 'starter', 'salad', 'side'];
 
-// Banner fill, tag text colour, and banner icon per category.
+// Banner fill, tag text colour, and banner icon per category (hardcoded fallback).
 const TAG_STYLES = {
   cocktails: { fill: '#F6DDE3', text: '#8A3A55', icon: '🍸' },
   fish: { fill: '#DCE8EE', text: '#2F5D78', icon: '🐟' },
@@ -50,6 +50,19 @@ function getTagClass(tag) {
   return 'tag--default';
 }
 
+// Returns a contrasting text colour (black or white) for a hex background.
+export function contrastColor(hex) {
+  const h = hex.replace('#', '');
+  const rgb = h.length === 3
+    ? h.split("").map((c) => parseInt(c + c, 16))
+    : h.match(/../g).map((x) => parseInt(x, 16));
+  if (!rgb) return '#000';
+  const [r, g, b] = rgb;
+  // Relative luminance per WCAG.
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.5 ? '#000' : '#fff';
+}
+
 // Returns the recipe tag with the highest priority (the "primary" tag).
 function getPrimaryTag(tags) {
   let primary = null;
@@ -75,7 +88,19 @@ function sortTagsWithPrimaryFirst(tags) {
   return [primary, ...rest];
 }
 
-export function renderRecipeCard(recipe, container) {
+/** Resolve the display style for a single tag.
+ * Uses the cookbook tag definition (color/emoji) when available, falling back
+ * to the hardcoded category styles. `tagDefs` is an array of { name, color, emoji? }. */
+export function resolveTagStyle(tag, tagDefs) {
+  const def = tagDefs && Array.isArray(tagDefs) ? tagDefs.find((t) => t && String(t.name).toLowerCase() === String(tag).toLowerCase()) : undefined;
+  const fallback = getTagStyle(tag);
+  const fill = (def && def.color) || fallback.fill;
+  const text = (def && def.color) ? contrastColor(fill) : fallback.text;
+  const icon = (def && def.emoji) || fallback.icon;
+  return { fill, text, icon };
+}
+
+export function renderRecipeCard(recipe, container, tagDefs = []) {
   const hasTiming = recipe.timing && (
     recipe.timing.totalMinutes ||
     recipe.timing.prepMinutes ||
@@ -87,7 +112,7 @@ export function renderRecipeCard(recipe, container) {
   const timeDisplay = totalTime === 0 ? 'No cook' : `${totalTime} min`;
 
   const primaryTag = getPrimaryTag(recipe.tags);
-  const primaryStyle = getTagStyle(primaryTag);
+  const primaryStyle = resolveTagStyle(primaryTag, tagDefs);
   const bannerFill = primaryStyle.fill;
   const bannerIcon = primaryStyle.icon;
 
@@ -104,7 +129,10 @@ export function renderRecipeCard(recipe, container) {
           <span class="recipe-card__time"><span class="recipe-card__clock">⏱</span> ${escapeHtml(timeDisplay)}</span>
         </div>
         <div class="recipe-card__tags">
-          ${sortedTags.map((tag) => `<span class="tag ${getTagClass(tag)}" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</span>`).join('')}
+          ${sortedTags.map((tag) => {
+            const style = resolveTagStyle(tag, tagDefs);
+            return `<span class="tag ${getTagClass(tag)}" data-tag="${escapeHtml(tag)}" style="background-color: ${style.fill}; color: ${style.text};">${escapeHtml(tag)}</span>`;
+          }).join('')}
         </div>
       </div>
     </div>

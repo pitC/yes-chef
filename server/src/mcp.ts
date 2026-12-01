@@ -7,6 +7,21 @@ import { assertValidRecipe } from "./validation.js";
 const unitEnum = z.enum(["g", "kg", "ml", "l", "tsp", "tbsp", "piece", "pinch"]);
 const servingsUnitEnum = z.enum(["people", "servings"]);
 
+const METADATA_ID = "metadata";
+
+// Hex colour: #RGB or #RRGGBB
+const hexColorRe = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/;
+// Single emoji: exactly one codepoint with the Emoji property
+const singleEmojiRe = /^\p{Emoji}$/u;
+
+const tagDefSchema = z.object({
+  name: z.string().min(1).describe("Tag name — non-empty, unique within the cookbook"),
+  color: z.string().regex(hexColorRe).describe("Tag colour as hex, e.g. #406D68"),
+  emoji: z.string().regex(singleEmojiRe).optional().describe("Single emoji for grid display"),
+});
+
+type TagDef = z.infer<typeof tagDefSchema>;
+
 const ingredientSchema = z.object({
   id: z.string().optional().describe("Ingredient ID, auto-generated as ing_N if omitted"),
   name: z.string().min(1).describe("Ingredient name"),
@@ -100,6 +115,66 @@ function normalizeRecipeForValidation(input: Record<string, unknown>): Record<st
   };
 }
 
+/** Read the cookbook's tag definitions from its metadata document.
+ * Returns null when the metadata document does not exist. */
+async function getStoredTagDefs(collectionName: string): Promise<TagDef[] | null> {
+  const col = collection(getDb(), collectionName);
+  const snap = await getDoc(doc(col, METADATA_ID));
+  if (!snap.exists()) return null;
+  const data = snap.data() as Record<string, unknown>;
+  const tags = data.tags;
+  if (!Array.isArray(tags)) return [];
+  return tags.filter(
+    (t): t is TagDef =>
+      t && typeof t === "object" && typeof (t as Record<string, unknown>).name === "string",
+  ) as TagDef[];
+}
+
+/** Validate a full set of tag definitions (names non-empty after trim,
+ * unique case-insensitively, colour hex, emoji single if present). */
+function validateTagDefList(tagDefs: unknown[]): string | null {
+  if (!Array.isArray(tagDefs)) return "tags must be an array of { name, color, emoji? }";
+  const seen = new Set<string>();
+  for (const [idx, raw] of tagDefs.entries()) {
+    const parsed = tagDefSchema.safeParse(raw);
+    if (!parsed.success) {
+      return `tags[${idx}] is invalid: ${parsed.error.errors.map((e) => e.message).join(", ")}`;
+    }
+    const { name, color } = parsed.data;
+    const key = name.trim().toLowerCase();
+    if (!key) return `tags[${idx}]: name must not be empty`;
+    if (seen.has(key)) return `tags[${idx}]: duplicate tag name "${name}"`;
+    seen.add(key);
+    // color already validated by the hex regex in the schema
+    void color;
+  }
+  return null;
+}
+
+/** Validate recipe tag names against the cookbook's defined tag names.
+ * Returns null when all tags are allowed, or an error message listing allowed tags. */
+function validateRecipeTags(recipeTags: unknown[], tagDefs: TagDef[]): string | null {
+  const allowed = new Set(tagDefs.map((t) => t.name.trim().toLowerCase()));
+  if (allowed.size === 0) {
+    // No tags defined for this cookbook — any tag is out of range.
+    for (const tag of recipeTags ?? []) {
+      if (tag != null && String(tag).trim() !== "") {
+        return `Tag "${String(tag)}" is not defined for this cookbook (no tags are defined).`;
+      }
+    }
+    return null;
+  }
+  for (const tag of recipeTags ?? []) {
+    if (tag == null) continue;
+    const name = String(tag).trim();
+    if (name === "") continue;
+    if (!allowed.has(name.toLowerCase())) {
+      return `Tag "${name}" is not defined for this cookbook. Allowed tags: ${[...allowed].join(", ")}.`;
+    }
+  }
+  return null;
+}
+
 export function createMcpServer(collectionName: string): McpServer {
   const server = new McpServer({
     name: "yes-chef-recipes",
@@ -154,6 +229,15 @@ export function createMcpServer(collectionName: string): McpServer {
         } catch (e) {
           const msg = (e as Error).message;
           return { content: [{ type: "text", text: `Validation failed: ${msg}` }], isError: true };
+        }
+
+        // Reject recipe tags outside the cookbook's defined tag range (issue #6)
+        const tagDefs = await getStoredTagDefs(collectionName);
+        if (tagDefs) {
+          const tagErr = validateRecipeTags(Array.isArray(candidate.tags) ? candidate.tags : [], tagDefs);
+          if (tagErr) {
+            return { content: [{ type: "text", text: `Validation failed: ${tagErr}` }], isError: true };
+          }
         }
 
         const col = await getColForRequest();
@@ -254,6 +338,17 @@ export function createMcpServer(collectionName: string): McpServer {
         } catch (e) {
           const msg = (e as Error).message;
           return { content: [{ type: "text", text: `Validation failed: ${msg}` }], isError: true };
+        }
+
+        // Reject recipe tags outside the cookbook's defined tag range when tags are set (issue #6)
+        if (patch.tags !== undefined) {
+          const tagDefs = await getStoredTagDefs(collectionName);
+          if (tagDefs) {
+            const tagErr = validateRecipeTags(Array.isArray(merged.tags) ? merged.tags : [], tagDefs);
+            if (tagErr) {
+              return { content: [{ type: "text", text: `Validation failed: ${tagErr}` }], isError: true };
+            }
+          }
         }
 
         await setDoc(ref, merged as Record<string, unknown>);
@@ -380,6 +475,57 @@ export function createMcpServer(collectionName: string): McpServer {
               ),
             },
           ],
+        };
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        return { content: [{ type: "text", text: `Firestore error: ${msg}` }], isError: true };
+      }
+    }
+  );
+
+  // ── get_tags ──────────────────────────────────────────────
+  server.tool(
+    "get_tags",
+    "Return the cookbook's tag definitions from its metadata document. Each tag has a mandatory name and hex colour, plus an optional single emoji used for grid display.",
+    {},
+    async () => {
+      try {
+        const tagDefs = await getStoredTagDefs(collectionName);
+        if (tagDefs === null) {
+          return { content: [{ type: "text", text: "No cookbook metadata document exists yet. Tags are not defined." }] };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify({ tags: tagDefs ?? [], count: (tagDefs ?? []).length }, null, 2) }],
+        };
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        return { content: [{ type: "text", text: `Firestore error: ${msg}` }], isError: true };
+      }
+    }
+  );
+
+  // ── set_tags ──────────────────────────────────────────────
+  server.tool(
+    "set_tags",
+    "Replace the cookbook's full set of tag definitions in its metadata document. The metadata document must already exist (tags are created/updated/deleted here; related recipes are not touched). Each tag needs a unique name (case-insensitive) and a hex colour; a single emoji is optional.",
+    {
+      tags: z.array(tagDefSchema).describe("Full set of tag definitions — replaces any existing tags"),
+    },
+    async ({ tags }) => {
+      try {
+        const tagDefs = await getStoredTagDefs(collectionName);
+        if (tagDefs === null) {
+          return { content: [{ type: "text", text: "Cannot set tags: cookbook metadata document does not exist yet. Create the cookbook/metadata first." }], isError: true };
+        }
+        const listErr = validateTagDefList(tags ?? []);
+        if (listErr) {
+          return { content: [{ type: "text", text: `Validation failed: ${listErr}` }], isError: true };
+        }
+        const col = await getColForRequest();
+        const ref = doc(col, METADATA_ID);
+        await setDoc(ref, { tags: tags ?? [], updatedAt: nowIso() }, { merge: true });
+        return {
+          content: [{ type: "text", text: JSON.stringify({ tags: tags ?? [], count: (tags ?? []).length }, null, 2) }],
         };
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);

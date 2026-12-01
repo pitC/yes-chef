@@ -1,11 +1,12 @@
 import { getRecipes } from '../data/recipes.js';
-import { filterByTags, filterByKeyword, extractAllTags } from '../utils/tags.js';
+import { filterByTags, filterByKeyword, extractAllTags, getTagDefs, tagColor } from '../utils/tags.js';
 import { escapeHtml } from '../utils/escape.js';
 import { navigate } from '../router.js';
 import { signal, computed, effect } from '../signals.js';
-import { renderRecipeCard } from '../components/recipe-card.js';
+import { renderRecipeCard, contrastColor } from '../components/recipe-card.js';
 import { attachCookbookSwitcher } from '../components/cookbook-switcher.js';
 import { renderEmptyCookbook } from '../components/empty-cookbook.js';
+import { loadStoredCollectionKey, getCookbookMeta } from '../storage.js';
 
 function browseLoadingSkeleton() {
   return `
@@ -59,6 +60,9 @@ export async function renderBrowseView(params, container) {
     throw e;
   }
   const allTags = extractAllTags(recipes);
+  const collectionKey = loadStoredCollectionKey();
+  const meta = collectionKey ? getCookbookMeta(collectionKey) : null;
+  const tagDefs = getTagDefs(meta);
   const isEmptyCookbook = recipes.length === 0;
 
   const searchQuery = signal('');
@@ -94,7 +98,10 @@ export async function renderBrowseView(params, container) {
     <main class="app-main">
       <input type="search" class="search-bar search-input" placeholder="Search recipes..." aria-label="Search recipes"${isEmptyCookbook ? ' hidden' : ''} />
       <div class="filter-chips tag-filters"${isEmptyCookbook ? ' hidden' : ''}>
-        ${allTags.map((tag) => `<button class="filter-chip tag-chip" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`).join('')}
+        ${allTags.map((tag) => {
+          const color = tagColor(tagDefs, tag);
+          return `<button class="filter-chip tag-chip" data-tag="${escapeHtml(tag)}" style="${color ? `background-color: ${color}; color: ${contrastColor(color)};` : ''}">${escapeHtml(tag)}</button>`;
+        }).join('')}
       </div>
       <div class="recipe-list recipe-grid"></div>
       <div class="empty-state hidden" style="display: none;">No recipes found</div>
@@ -159,7 +166,7 @@ export async function renderBrowseView(params, container) {
           const card = document.createElement('div');
           card.className = 'recipe-card';
           card.dataset.id = recipe.id;
-          renderRecipeCard(recipe, card);
+          renderRecipeCard(recipe, card, tagDefs);
           card.addEventListener('click', () => {
             navigate(`/recipe/${recipe.id}`);
           });
