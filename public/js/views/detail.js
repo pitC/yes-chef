@@ -4,6 +4,7 @@ import { escapeHtml, safeHttpUrl, highlightSafe } from '../utils/escape.js';
 import { navigate } from '../router.js';
 import { signal, computed, effect } from '../signals.js';
 import { renderServingsStepper } from '../components/servings-stepper.js';
+import { fetchMetadataForKey } from '../repository.js';
 import { loadStoredCollectionKey, getCookbookMeta } from '../storage.js';
 import { getTagDefs, tagColor } from '../utils/tags.js';
 import { contrastColor } from '../components/recipe-card.js';
@@ -106,7 +107,13 @@ export async function renderDetailView(params, container) {
   }
 
   const collectionKey = loadStoredCollectionKey();
-  const meta = collectionKey ? getCookbookMeta(collectionKey) : null;
+  // Fetch fresh cookbook metadata so tag edits via MCP are reflected without
+  // requiring a reload. Falls back to the localStorage cache if the fetch fails.
+  let meta = collectionKey ? getCookbookMeta(collectionKey) : null;
+  if (collectionKey) {
+    const fresh = await fetchMetadataForKey(collectionKey);
+    if (fresh) meta = fresh;
+  }
   const tagDefs = getTagDefs(meta);
 
   container.innerHTML = `

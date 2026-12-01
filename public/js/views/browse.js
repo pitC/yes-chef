@@ -6,6 +6,7 @@ import { signal, computed, effect } from '../signals.js';
 import { renderRecipeCard, contrastColor } from '../components/recipe-card.js';
 import { attachCookbookSwitcher } from '../components/cookbook-switcher.js';
 import { renderEmptyCookbook } from '../components/empty-cookbook.js';
+import { fetchMetadataForKey } from '../repository.js';
 import { loadStoredCollectionKey, getCookbookMeta } from '../storage.js';
 
 function browseLoadingSkeleton() {
@@ -61,7 +62,14 @@ export async function renderBrowseView(params, container) {
   }
   const allTags = extractAllTags(recipes);
   const collectionKey = loadStoredCollectionKey();
-  const meta = collectionKey ? getCookbookMeta(collectionKey) : null;
+  // Fetch fresh cookbook metadata so tag edits via MCP (create/update/delete)
+  // are reflected in the grid without requiring a reload. Falls back to the
+  // localStorage cache if the fetch fails.
+  let meta = collectionKey ? getCookbookMeta(collectionKey) : null;
+  if (collectionKey) {
+    const fresh = await fetchMetadataForKey(collectionKey);
+    if (fresh) meta = fresh;
+  }
   const tagDefs = getTagDefs(meta);
   const isEmptyCookbook = recipes.length === 0;
 
