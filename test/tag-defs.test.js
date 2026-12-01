@@ -6,26 +6,36 @@ import {
   tagEmoji,
   tagColor,
 } from '../public/js/utils/tags.js';
-import { darkenColor, resolveTagStyle, renderRecipeCard } from '../public/js/components/recipe-card.js';
+import { tagTextColor, resolveTagStyle, renderRecipeCard } from '../public/js/components/recipe-card.js';
 
-describe('darkenColor', () => {
-  it('darkens a colour by the default 35%', () => {
-    // #F8EBCB = (248, 235, 203) -> ~ (161, 153, 132)
-    expect(darkenColor('#F8EBCB')).toBe('#a19984');
+describe('tagTextColor', () => {
+  it('returns dark text on light backgrounds', () => {
+    // #F8EBCB light peach -> dark brownish text
+    expect(tagTextColor('#F8EBCB')).toMatch(/^#[0-9a-f]{6}$/i);
+    const m = tagTextColor('#F8EBCB').slice(1).match(/../g);
+    const rgb = m ? m.map((x) => parseInt(x, 16)) : [0, 0, 0];
+    const lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+    expect(lum).toBeLessThan(0.4);
   });
-  it('darkens black stays black', () => {
-    expect(darkenColor('#000000')).toBe('#000000');
+
+  it('returns light text on dark backgrounds', () => {
+    const m = tagTextColor('#406D68').slice(1).match(/../g);
+    const rgb = m ? m.map((x) => parseInt(x, 16)) : [0, 0, 0];
+    const lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+    expect(lum).toBeGreaterThan(0.6);
   });
-  it('darkens white to dark gray', () => {
-    expect(darkenColor('#ffffff')).toBe('#a6a6a6');
+
+  it('black background gets light text', () => {
+    expect(tagTextColor('#000000')).toBe('#d9d9d9');
   });
+
+  it('white background gets dark text', () => {
+    expect(tagTextColor('#ffffff')).toBe('#383838');
+  });
+
   it('handles 3-digit hex', () => {
-    expect(darkenColor('#fff')).toBe('#a6a6a6');
-    expect(darkenColor('#000')).toBe('#000000');
-  });
-  it('respects custom amount', () => {
-    // #ff0000 at 50% -> #800000
-    expect(darkenColor('#ff0000', 0.5)).toBe('#800000');
+    expect(tagTextColor('#fff')).toBe('#383838');
+    expect(tagTextColor('#000')).toBe('#d9d9d9');
   });
 });
 
@@ -87,11 +97,25 @@ describe('resolveTagStyle', () => {
   ];
 
   it('uses tag def color and emoji when present', () => {
-    expect(resolveTagStyle('breakfast', defs)).toEqual({ fill: '#F8EBCB', text: '#a19984', icon: '🥚' });
+    const style = resolveTagStyle('breakfast', defs);
+    expect(style.fill).toBe('#F8EBCB');
+    expect(style.icon).toBe('🥚');
+    // light background -> dark text
+    const m = style.text.slice(1).match(/../g);
+    const rgb = m ? m.map((x) => parseInt(x, 16)) : [0, 0, 0];
+    const lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+    expect(lum).toBeLessThan(0.4);
   });
 
   it('uses def colour with darker text when no emoji', () => {
-    expect(resolveTagStyle('vegetarian', defs)).toEqual({ fill: '#2F6B49', text: '#1f462f', icon: '🏷️' });
+    const style = resolveTagStyle('vegetarian', defs);
+    expect(style.fill).toBe('#2F6B49');
+    expect(style.icon).toBe('🏷️');
+    // medium-dark background -> light text
+    const m = style.text.slice(1).match(/../g);
+    const rgb = m ? m.map((x) => parseInt(x, 16)) : [0, 0, 0];
+    const lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+    expect(lum).toBeGreaterThan(0.6);
   });
 
   it('falls back to hardcoded styles for unknown tags', () => {
