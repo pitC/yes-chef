@@ -6,19 +6,26 @@ import {
   tagEmoji,
   tagColor,
 } from '../public/js/utils/tags.js';
-import { contrastColor, resolveTagStyle, renderRecipeCard } from '../public/js/components/recipe-card.js';
+import { darkenColor, resolveTagStyle, renderRecipeCard } from '../public/js/components/recipe-card.js';
 
-describe('contrastColor', () => {
-  it('returns black for light backgrounds', () => {
-    expect(contrastColor('#F8EBCB')).toBe('#000');
+describe('darkenColor', () => {
+  it('darkens a colour by the default 35%', () => {
+    // #F8EBCB = (248, 235, 203) -> ~ (161, 153, 132)
+    expect(darkenColor('#F8EBCB')).toBe('#a19984');
   });
-  it('returns white for dark backgrounds', () => {
-    expect(contrastColor('#000000')).toBe('#fff');
-    expect(contrastColor('#406D68')).toBe('#fff');
+  it('darkens black stays black', () => {
+    expect(darkenColor('#000000')).toBe('#000000');
+  });
+  it('darkens white to dark gray', () => {
+    expect(darkenColor('#ffffff')).toBe('#a6a6a6');
   });
   it('handles 3-digit hex', () => {
-    expect(contrastColor('#000')).toBe('#fff');
-    expect(contrastColor('#fff')).toBe('#000');
+    expect(darkenColor('#fff')).toBe('#a6a6a6');
+    expect(darkenColor('#000')).toBe('#000000');
+  });
+  it('respects custom amount', () => {
+    // #ff0000 at 50% -> #800000
+    expect(darkenColor('#ff0000', 0.5)).toBe('#800000');
   });
 });
 
@@ -80,11 +87,11 @@ describe('resolveTagStyle', () => {
   ];
 
   it('uses tag def color and emoji when present', () => {
-    expect(resolveTagStyle('breakfast', defs)).toEqual({ fill: '#F8EBCB', text: '#000', icon: '🥚' });
+    expect(resolveTagStyle('breakfast', defs)).toEqual({ fill: '#F8EBCB', text: '#a19984', icon: '🥚' });
   });
 
-  it('uses def colour with contrasting text when no emoji', () => {
-    expect(resolveTagStyle('vegetarian', defs)).toEqual({ fill: '#2F6B49', text: '#fff', icon: '🏷️' });
+  it('uses def colour with darker text when no emoji', () => {
+    expect(resolveTagStyle('vegetarian', defs)).toEqual({ fill: '#2F6B49', text: '#1f462f', icon: '🏷️' });
   });
 
   it('falls back to hardcoded styles for unknown tags', () => {

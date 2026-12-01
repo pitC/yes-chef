@@ -50,17 +50,15 @@ function getTagClass(tag) {
   return 'tag--default';
 }
 
-// Returns a contrasting text colour (black or white) for a hex background.
-export function contrastColor(hex) {
-  const h = hex.replace('#', '');
-  const rgb = h.length === 3
-    ? h.split("").map((c) => parseInt(c + c, 16))
-    : h.match(/../g).map((x) => parseInt(x, 16));
-  if (!rgb) return '#000';
-  const [r, g, b] = rgb;
-  // Relative luminance per WCAG.
-  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return lum > 0.5 ? '#000' : '#fff';
+// Returns a darker shade of a hex background colour, used for tag label text.
+// `amount` is the fraction to darken by (0 = no change, 1 = black). Default 0.35.
+export function darkenColor(hex, amount = 0.35) {
+  const h = hex.replace("#", "");
+  const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
+  const [r, g, b] = full.match(/../g).map((x) => parseInt(x, 16));
+  const darken = (c) => Math.round(c * (1 - amount));
+  const toHex = (c) => c.toString(16).padStart(2, "0");
+  return `#${toHex(darken(r))}${toHex(darken(g))}${toHex(darken(b))}`;
 }
 
 // Returns the recipe tag with the highest priority (the "primary" tag).
@@ -95,7 +93,7 @@ export function resolveTagStyle(tag, tagDefs) {
   const def = tagDefs && Array.isArray(tagDefs) ? tagDefs.find((t) => t && String(t.name).toLowerCase() === String(tag).toLowerCase()) : undefined;
   const fallback = getTagStyle(tag);
   const fill = (def && def.color) || fallback.fill;
-  const text = (def && def.color) ? contrastColor(fill) : fallback.text;
+  const text = (def && def.color) ? darkenColor(fill) : fallback.text;
   const icon = (def && def.emoji) || fallback.icon;
   return { fill, text, icon };
 }

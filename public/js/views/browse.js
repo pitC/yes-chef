@@ -3,7 +3,7 @@ import { filterByTags, filterByKeyword, extractAllTags, getTagDefs, tagColor } f
 import { escapeHtml } from '../utils/escape.js';
 import { navigate } from '../router.js';
 import { signal, computed, effect } from '../signals.js';
-import { renderRecipeCard, contrastColor } from '../components/recipe-card.js';
+import { renderRecipeCard, darkenColor } from '../components/recipe-card.js';
 import { attachCookbookSwitcher } from '../components/cookbook-switcher.js';
 import { renderEmptyCookbook } from '../components/empty-cookbook.js';
 import { fetchMetadataForKey } from '../repository.js';
@@ -108,7 +108,7 @@ export async function renderBrowseView(params, container) {
       <div class="filter-chips tag-filters"${isEmptyCookbook ? ' hidden' : ''}>
         ${allTags.map((tag) => {
           const color = tagColor(tagDefs, tag);
-          return `<button class="filter-chip tag-chip" data-tag="${escapeHtml(tag)}" style="${color ? `background-color: ${color}; color: ${contrastColor(color)};` : ''}">${escapeHtml(tag)}</button>`;
+          return `<button class="filter-chip tag-chip" data-tag="${escapeHtml(tag)}" style="${color ? `background-color: ${color}; color: ${darkenColor(color)};` : ''}">${escapeHtml(tag)}</button>`;
         }).join('')}
       </div>
       <div class="recipe-list recipe-grid"></div>

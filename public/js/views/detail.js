@@ -7,7 +7,7 @@ import { renderServingsStepper } from '../components/servings-stepper.js';
 import { fetchMetadataForKey } from '../repository.js';
 import { loadStoredCollectionKey, getCookbookMeta } from '../storage.js';
 import { getTagDefs, tagColor } from '../utils/tags.js';
-import { contrastColor } from '../components/recipe-card.js';
+import { darkenColor } from '../components/recipe-card.js';
 
 function getTagClass(tag) {
   const normalized = String(tag).toLowerCase().trim();
@@ -133,7 +133,7 @@ export async function renderDetailView(params, container) {
         <div class="recipe-detail__tags">
           ${recipe.tags.map((tag) => {
             const color = tagColor(tagDefs, tag);
-            return `<span class="tag ${getTagClass(tag)}" data-tag="${escapeHtml(tag)}" style="${color ? `background-color: ${color}; color: ${contrastColor(color)};` : ''}">${escapeHtml(tag)}</span>`;
+            return `<span class="tag ${getTagClass(tag)}" data-tag="${escapeHtml(tag)}" style="${color ? `background-color: ${color}; color: ${darkenColor(color)};` : ''}">${escapeHtml(tag)}</span>`;
           }).join('')}
         </div>
       </div>
