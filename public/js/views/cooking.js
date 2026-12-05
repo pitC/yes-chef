@@ -28,6 +28,29 @@ export function pickCompletionMessage() {
   return COMPLETION_MESSAGES[Math.floor(Math.random() * COMPLETION_MESSAGES.length)];
 }
 
+// Split a completion message into its text and trailing emoji so each can be
+// animated independently when cooking completes.
+export function splitCompletionMessage(message) {
+  const emojiMatch = message.match(/\p{Extended_Pictographic}+$/u);
+  let text = message;
+  let emoji = '';
+  if (emojiMatch) {
+    emoji = emojiMatch[0];
+    text = message.slice(0, message.length - emoji.length).trim();
+  }
+  return { text, emoji };
+}
+
+function showCompleteBanner(banner) {
+  const { text, emoji } = splitCompletionMessage(pickCompletionMessage());
+  banner.innerHTML = `
+    <span class="cooking-complete__emoji" aria-hidden="true">${escapeHtml(emoji)}</span>
+    <span class="cooking-complete__text">${escapeHtml(text)}</span>
+  `;
+  banner.classList.add('cooking-complete-banner--show');
+  banner.style.display = 'block';
+}
+
 function loadDoneSteps() {
   const stored = sessionStorage.getItem('doneSteps');
   if (stored) {
@@ -502,13 +525,13 @@ export async function renderCookingView(params, container) {
     const banner = container.querySelector('.cooking-complete-banner');
     if (!banner) return;
     const allDone = recipe.steps.length > 0 && recipe.steps.every(s => doneSteps.value.has(s.id));
+    const showing = banner.classList.contains('cooking-complete-banner--show');
     if (allDone) {
-      if (banner.style.display === 'none' || !banner.textContent) {
-        banner.textContent = pickCompletionMessage();
-      }
-      banner.style.display = 'block';
+      if (!showing) showCompleteBanner(banner);
+      else banner.style.display = 'block';
     } else {
       banner.style.display = 'none';
+      banner.classList.remove('cooking-complete-banner--show');
     }
   });
   cleanups.push(completionBanner);
@@ -517,10 +540,7 @@ export async function renderCookingView(params, container) {
     const banner = container.querySelector('.cooking-complete-banner');
     if (banner) {
       const allDone = recipe.steps.length > 0 && recipe.steps.every(s => doneSteps.value.has(s.id));
-      if (allDone) {
-        banner.textContent = pickCompletionMessage();
-        banner.style.display = 'block';
-      }
+      if (allDone) showCompleteBanner(banner);
     }
   }
 

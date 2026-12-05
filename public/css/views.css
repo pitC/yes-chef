@@ -626,6 +626,32 @@
   50% { opacity: 0.7; }
 }
 
+/* Cooking completion celebration — animates the emoji and text when all steps are done */
+.cooking-complete-banner--show {
+  display: block !important;
+  animation: completePop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.cooking-complete__emoji {
+  display: inline-block;
+}
+
+.cooking-complete__text {
+  display: inline-block;
+  animation: textCelebrate 1.7s ease-in-out infinite;
+}
+
+@keyframes completePop {
+  0% { opacity: 0; transform: scale(0.6) rotate(-4deg); }
+  55% { transform: scale(1.08) rotate(2deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0); }
+}
+
+@keyframes textCelebrate {
+  0%, 100% { color: var(--color-primary-dark); }
+  50% { color: var(--color-accent-strong); }
+}
+
 .timer-item__label {
   font-size: 0.875rem;
   grid-column: 1;

@@ -1,5 +1,5 @@
 // Yes Chef - Service Worker
-const CACHE_NAME = 'yes-chef-v45';
+const CACHE_NAME = 'yes-chef-v49';
 const STATIC_ASSETS = [
   './',
   'index.html',
